@@ -133,28 +133,8 @@ Terraform reads the file and Base64-encodes it for the EC2 Launch Template.This 
 
 🧩 7. Terraform Project Structure
 I organised the Terraform configuration into separate files to make the infrastructure easier to understand and maintain.
-orange-app-terraform/
-│
-├── alb.tf
-├── application.tf
-├── autoscaling.tf
-├── bastion.tf
-├── bootstrap.sh
-├── instances.tf
-├── networking.tf
-├── outputs.tf
-├── providers.tf
-├── security-groups.tf
-├── variables.tf
-│
-├── terraform.tfvars.example
-├── .gitignore
-├── README.md
-│
-└── images/
-    └── orange-app-architecture.png
+Eventhough the infrastructure is divided into different files, Terraform treats all .tf files in the same directory as one root module.
 
-Although the infrastructure is divided into different files, Terraform treats all .tf files in the same directory as one root module.
 providers.tf: AWS provider configuration
 variables.tf: Reusable Terraform input variables
 networking.tf: VPC routing, Internet Gateway, NAT Gateway and route tables
