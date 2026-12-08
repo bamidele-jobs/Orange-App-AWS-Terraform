@@ -109,50 +109,27 @@ This provides a mechanism for gradually replacing instances when supported ASG c
 I now understand that An Auto Scaling Group manages desired instance capacity, while scaling policies define when AWS should adjust that capacity.
 
 **EC2 Launch Template** 
-The application Launch Template is defined in:
-application.tf
-It specifies:
-* Amazon Linux 2023.
-* EC2 instance type.
-* EC2 key pair.
-* Application instance tags.
-* Security Group configuration.
-* EC2 User Data integration as the next configuration improvement.
+The application Launch Template is defined in application.tf
+
+![Launch Template](<images/LT.png>)
+
 Apache Bootstrap Script
-I created a Bash script named:
-bootstrap.sh
-The script is responsible for:
+I created a Bash script which is responsible for:
 1. Updating the operating system packages.
 2. Installing Apache HTTP Server.
 3. Starting Apache.
 4. Enabling Apache to start automatically.
 5. Creating the Orange App HTML webpage.
-A simplified version:
-#!/bin/bash
-set -euxo pipefail
 
-dnf update -y
-dnf install -y httpd
+![User Data Bootstrap](<images/Bootstrap.png>)
 
-systemctl enable --now httpd
-
-echo "<h1>Welcome to Orange 3-Tier Application</h1>" \
-  > /var/www/html/index.html
 Integrating the Script with Terraform
 The Launch Template can execute the script using EC2 User Data.
 user_data = base64encode(
   file("${path.module}/bootstrap.sh")
 )
-If the script is stored in a scripts directory, the path should instead be:
-user_data = base64encode(
-  file("${path.module}/scripts/bootstrap.sh")
-)
-Terraform reads the file and Base64-encodes it for the EC2 Launch Template.
-When a new EC2 instance launches, cloud-init can execute the script automatically.
-Why This Matters
-Manually configuring Apache on every new EC2 instance would make instance replacement more difficult.
-Automated bootstrapping allows newly launched instances to receive a consistent initial application configuration.
-Current repository note: The original uploaded application.tf does not contain the User Data block. This section documents the integration being added; the updated code should be committed once tested.
+
+Terraform reads the file and Base64-encodes it for the EC2 Launch Template.This is when a new EC2 instance launches, cloud-init can execute the script automatically. Manually configuring Apache on every new EC2 instance would make instance replacement more difficult, so automated bootstrapping allows newly launched instances to receive a consistent initial application configuration.
 
 🧩 7. Terraform Project Structure
 I organised the Terraform configuration into separate files to make the infrastructure easier to understand and maintain.
@@ -176,130 +153,52 @@ orange-app-terraform/
 │
 └── images/
     └── orange-app-architecture.png
-File Responsibilities
-File	Responsibility
-providers.tf	AWS provider configuration
-variables.tf	Reusable Terraform input variables
-networking.tf	VPC routing, Internet Gateway, NAT Gateway and route tables
-security-groups.tf	Network access controls
-bastion.tf	Bastion Host EC2 instance
-alb.tf	Application Load Balancer, Target Group and listener
-application.tf	AMI lookup and application Launch Template
-autoscaling.tf	Auto Scaling Group and CPU scaling policy
-instances.tf	Additional standalone EC2 resource in the current configuration
-bootstrap.sh	Apache installation and application setup
-outputs.tf	Infrastructure outputs
-terraform.tfvars.example	Example deployment values
-An Important Terraform Concept
+
 Although the infrastructure is divided into different files, Terraform treats all .tf files in the same directory as one root module.
-Terraform determines resource creation order primarily through dependencies, not file names.
-For example:
-vpc_id = aws_vpc.orange.id
-This reference tells Terraform that the resource depends on the Orange VPC.
+providers.tf: AWS provider configuration
+variables.tf: Reusable Terraform input variables
+networking.tf: VPC routing, Internet Gateway, NAT Gateway and route tables
+security-groups.tf:	Network access controls
+bastion.tf:	Bastion Host EC2 instance
+alb.tf:	Application Load Balancer, Target Group and listener
+application.tf:	AMI lookup and application Launch Template
+autoscaling.tf:	Auto Scaling Group and CPU scaling policy
+instances.tf:	Additional standalone EC2 resource in the current configuration
+bootstrap.sh:	Apache installation and application setup
+outputs.tf:	Infrastructure outputs
 
-🚀 8. Deployment Guide
-Prerequisites
-Before deploying, ensure you have:
-* An AWS account.
-* Terraform installed.
-* AWS CLI installed and configured.
-* AWS credentials with appropriate permissions.
-* An EC2 key pair in eu-west-2.
-* A public IPv4 address for Bastion SSH access.
-Step 1 — Clone the Repository
-git clone <YOUR_REPOSITORY_CLONE_URL>
+**Challenges and Lessons Learned In This Project**
+This project wasn't just about writing Terraform configuration files. I encountered several problems that helped me understand how Terraform works.
 
-cd orange-app-terraform
-Step 2 — Configure Variables
-Create a local terraform.tfvars file based on the example configuration.
-Update the EC2 key pair name and administrator IP address to match your environment.
-Do not commit real credentials, private keys or sensitive Terraform state files.
-Step 3 — Initialise Terraform
-terraform init
-This initialises the working directory and installs the required AWS provider.
-Step 4 — Format the Configuration
-terraform fmt -recursive
-Step 5 — Validate the Configuration
-terraform validate
-Step 6 — Review the Deployment Plan
-terraform plan
-Review the resources Terraform intends to create.
-Step 7 — Deploy
-terraform apply
-Terraform will display the proposed infrastructure changes and request confirmation.
-Step 8 — Retrieve the Application URL
-terraform output orange_app_url
-Once the application instances are healthy and Apache has started, use the ALB URL to access the Orange App.
-Step 9 — Verify the Application
-Check:
-* EC2 application instances are running.
-* The ALB Target Group reports healthy targets.
-* The application responds through the ALB DNS name.
-* Apache is running on the application servers.
-* Private subnet routing works as intended.
-* The Auto Scaling Group maintains its desired capacity.
-If an instance fails during bootstrapping, inspect:
-sudo systemctl status httpd
-sudo cat /var/log/cloud-init-output.log
-Step 10 — Clean Up
-To remove the Terraform-managed infrastructure:
-terraform destroy
-Warning: This deletes managed infrastructure and may cause data loss. Review the destruction plan before confirming.
-AWS resources such as NAT Gateways, ALBs, EC2 instances and public IPv4 addresses can generate charges while deployed.
-
-🛠️ 9. Challenges and Lessons Learned
-This project wasn't just about writing Terraform configuration files.
-I encountered several problems that helped me understand how Terraform works.
-Challenge 1 — Duplicate Variable Declaration
+**Challenge 1** — Duplicate Variable Declaration
 I initially declared the same Terraform variable in more than one file.
-Terraform returned a duplicate variable declaration error.
-What I learned:
-Terraform loads all .tf files within the same module together. A variable can only be declared once within that module.
-I learned to keep shared input variables organised in variables.tf.
-Challenge 2 — Undeclared Resource References
-I encountered errors when Terraform couldn't locate referenced Security Groups and route-table associations.
-What I learned:
-Terraform resource addresses must match the declared resource type and label.
-An AWS resource's Name tag is different from the Terraform resource label used in code.
-This helped me become more careful with naming conventions and resource references.
-Challenge 3 — Understanding Network Dependencies
+Terraform returned a duplicate variable declaration error. I learned that Terraform loads all .tf files within the same module together. A variable can only be declared once within that module. I learned to keep shared input variables organised in variables.tf.
+
+**Challenge 2** — Undeclared Resource References
+I encountered errors when Terraform couldn't locate referenced Security Groups and route-table associations. This taught me that Terraform resource addresses must match the declared resource type and label, this helps me to be more careful with my naming conventions.
+
+**Challenge 3** — Understanding Network Dependencies
 The NAT Gateway depends on public networking, and the application instances depend on the private subnet configuration.
-What I learned:
-Terraform builds a dependency graph using resource references.
-For some resources, explicit depends_on declarations are useful when an operational dependency is not otherwise expressed through an attribute reference.
-Challenge 4 — Automating Application Configuration
-Manually installing Apache on individual EC2 instances is not ideal when instances are managed by an Auto Scaling Group.
-My approach:
-I created a Bash bootstrap script and worked on integrating it into the Launch Template using Base64-encoded User Data.
-This introduced me to repeatable instance configuration.
-Challenge 5 — Working with Local Files in Terraform
-When referencing bootstrap.sh, Terraform reported that the file could not be found.
-What I learned:
-The file() function reads a file from the Terraform execution environment.
-The path must correctly point to an existing file included with the configuration.
-This reinforced the importance of repository structure and relative paths.
 
-🧠 10. Key Skills Demonstrated
+**Challenge 4** — Automating Application Configuration
+Manually installing Apache on individual EC2 instances is not ideal when instances are managed by an Auto Scaling Group. This is the reason why I created a Bash bootstrap script and worked on integrating it into the Launch Template using Base64-encoded User Data. This introduced me to repeatable instance configuration.
+
+**Key Skills Demonstrated**
 Through this project, I've gained practical experience in:
-Infrastructure as Code
-Writing and organising Terraform configurations, understanding dependencies, reviewing execution plans and managing infrastructure changes.
-AWS Networking
-Designing VPCs, subnets, gateways, route tables and network communication paths.
-Cloud Security
-Configuring Security Groups, controlling SSH access and separating public infrastructure from private application resources.
-Compute and Scaling
-Using EC2 Launch Templates, Auto Scaling Groups, target groups and scaling policies.
-Linux and Automation
-Working with Amazon Linux, Apache HTTP Server, Bash scripts and EC2 User Data.
-Troubleshooting
-Investigating Terraform configuration errors, resource-reference issues, network dependencies and application bootstrapping problems.
+**Infrastructure as Code**: Writing and organising Terraform configurations, understanding dependencies, reviewing execution plans and managing infrastructure changes.
+**AWS Networking**: Designing VPCs, subnets, gateways, route tables and network communication paths.
+**Cloud Security**: Configuring Security Groups, controlling SSH access and separating public infrastructure from private application resources.
+**Compute and Scaling**: Using EC2 Launch Templates, Auto Scaling Groups, target groups and scaling policies.
+**Linux and Automation**: Working with Amazon Linux, Apache HTTP Server, Bash scripts and EC2 User Data.
+**Troubleshooting**: Investigating Terraform configuration errors, resource-reference issues, network dependencies and application bootstrapping problems.
 
-🔭 11. Future Improvements
-This project is part of my ongoing DevOps learning journey.
-My next improvements include:
-Complete the Database Tier
-Introduce Amazon RDS MySQL in private database subnets and connect it to an application backend.
+**Future Improvements**: This project is part of my ongoing DevOps learning journey.
+
+*Complete the Database Tier which I have not really worked on in this project. I will Introduce Amazon RDS MySQL in private database subnets and connect it to an application backend.
 Improve Application Deployment
-Complete and verify User Data integration, then explore versioned application artifacts stored in Amazon S3.
-Introduce CI/CD
-Use GitHub Actions or Jenkins to automate Terraform formatting, validation and deployment workflows
+*Complete and verify User Data integration, then explore versioned application artifacts stored in Amazon S3.
+*Introduce CI/CD
+*Use GitHub Actions or Jenkins to automate Terraform formatting, validation and deployment workflows
+
+
+Thank you for taking your time to look into this project.
